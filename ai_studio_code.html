@@ -1,0 +1,1479 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#050b14" />
+  <title>J.A.R.V.I.S. — Personal Voice Assistant</title>
+  <style>
+    :root {
+      --bg-dark: #040911;
+      --bg-panel: rgba(8, 20, 36, 0.78);
+      --accent: #00e5ff;
+      --accent-soft: rgba(0, 229, 255, 0.16);
+      --accent-glow: rgba(0, 229, 255, 0.55);
+      --secondary: #38bdf8;
+      --text-main: #e6f7ff;
+      --text-dim: #7da6c2;
+      --border: rgba(0, 229, 255, 0.25);
+      --danger: #ff3b5c;
+      --success: #00ff9d;
+      --font-ui: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+
+    /* HUD Theme Variations */
+    body[data-theme="combat"] {
+      --accent: #ff3b5c;
+      --accent-soft: rgba(255, 59, 92, 0.16);
+      --accent-glow: rgba(255, 59, 92, 0.55);
+      --secondary: #ff7a59;
+      --border: rgba(255, 59, 92, 0.3);
+      --text-dim: #c48894;
+    }
+
+    body[data-theme="stealth"] {
+      --accent: #00ff9d;
+      --accent-soft: rgba(0, 255, 157, 0.14);
+      --accent-glow: rgba(0, 255, 157, 0.5);
+      --secondary: #10b981;
+      --border: rgba(0, 255, 157, 0.26);
+      --text-dim: #7bb8a0;
+    }
+
+    body[data-theme="amber"] {
+      --accent: #ffb020;
+      --accent-soft: rgba(255, 176, 32, 0.15);
+      --accent-glow: rgba(255, 176, 32, 0.5);
+      --secondary: #f97316;
+      --border: rgba(255, 176, 32, 0.28);
+      --text-dim: #c4a472;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      height: 100%;
+      height: 100dvh;
+      width: 100%;
+      overflow: hidden;
+      background-color: var(--bg-dark);
+      color: var(--text-main);
+      font-family: var(--font-ui);
+      background-image:
+        radial-gradient(circle at 50% 22%, var(--accent-soft) 0%, transparent 55%),
+        linear-gradient(rgba(0, 229, 255, 0.03) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(0, 229, 255, 0.03) 1px, transparent 1px);
+      background-size: 100% 100%, 28px 28px, 28px 28px;
+      transition: color 0.3s ease;
+    }
+
+    .app {
+      display: flex;
+      flex-direction: column;
+      height: 100%;
+      max-width: 920px;
+      margin: 0 auto;
+      padding: env(safe-area-inset-top, 8px) 12px env(safe-area-inset-bottom, 10px);
+      gap: 10px;
+    }
+
+    /* Header */
+    .hud-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 14px;
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      flex-shrink: 0;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .brand-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 0 10px var(--accent);
+      animation: pulseDot 2s infinite;
+    }
+
+    .brand-title {
+      font-family: var(--font-mono);
+      font-weight: 700;
+      letter-spacing: 2px;
+      font-size: 1rem;
+      color: var(--accent);
+    }
+
+    .brand-sub {
+      font-size: 0.68rem;
+      color: var(--text-dim);
+      font-family: var(--font-mono);
+      letter-spacing: 1px;
+    }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .telemetry-pill {
+      display: none;
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      color: var(--text-dim);
+      padding: 4px 8px;
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      background: rgba(0, 0, 0, 0.25);
+    }
+
+    @media (min-width: 600px) {
+      .telemetry-pill { display: inline-flex; align-items: center; gap: 6px; }
+    }
+
+    .icon-btn {
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid var(--border);
+      color: var(--text-main);
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      font-size: 1rem;
+    }
+
+    .icon-btn:hover, .icon-btn:active {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+
+    .icon-btn.muted {
+      color: var(--danger);
+      border-color: rgba(255, 59, 92, 0.45);
+    }
+
+    /* Core Reactor / Visualizer Section */
+    .core-section {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 6px 0 2px;
+      position: relative;
+      flex-shrink: 0;
+    }
+
+    .reactor-wrap {
+      position: relative;
+      width: 148px;
+      height: 148px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    @media (min-width: 600px) {
+      .reactor-wrap { width: 170px; height: 170px; }
+    }
+
+    .ring {
+      position: absolute;
+      border-radius: 50%;
+      pointer-events: none;
+      transition: all 0.3s ease;
+    }
+
+    .ring-outer {
+      inset: 0;
+      border: 2px dashed var(--border);
+      animation: spinCW 22s linear infinite;
+    }
+
+    .ring-mid {
+      inset: 12px;
+      border: 2px solid transparent;
+      border-top-color: var(--accent);
+      border-bottom-color: var(--accent);
+      opacity: 0.7;
+      animation: spinCCW 9s linear infinite;
+    }
+
+    .ring-inner {
+      inset: 25px;
+      border: 1.5px dotted var(--secondary);
+      opacity: 0.8;
+      animation: spinCW 6s linear infinite;
+    }
+
+    .core-button {
+      width: 78px;
+      height: 78px;
+      border-radius: 50%;
+      border: 2px solid var(--accent);
+      background: radial-gradient(circle, var(--accent-soft) 0%, rgba(4, 9, 17, 0.95) 75%);
+      box-shadow: 0 0 22px var(--accent-soft), inset 0 0 18px var(--accent-soft);
+      color: var(--accent);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      z-index: 2;
+      transition: transform 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    .reactor-wrap:active .core-button {
+      transform: scale(0.94);
+    }
+
+    .reactor-wrap.listening .ring-mid {
+      animation-duration: 2.2s;
+      border-width: 3px;
+      opacity: 1;
+    }
+
+    .reactor-wrap.listening .core-button {
+      box-shadow: 0 0 36px var(--accent-glow), inset 0 0 24px var(--accent-glow);
+      animation: corePulse 1.1s ease-in-out infinite;
+    }
+
+    .reactor-wrap.speaking .core-button {
+      box-shadow: 0 0 32px var(--secondary), inset 0 0 20px var(--accent-glow);
+      animation: speakPulse 0.45s ease-in-out infinite alternate;
+    }
+
+    #visualizerCanvas {
+      width: 100%;
+      max-width: 340px;
+      height: 36px;
+      margin-top: 4px;
+      display: block;
+    }
+
+    .status-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-top: 2px;
+      font-family: var(--font-mono);
+      font-size: 0.75rem;
+      letter-spacing: 1.5px;
+      color: var(--accent);
+      text-transform: uppercase;
+    }
+
+    .timer-badge {
+      display: none;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      border: 1px solid var(--accent);
+      font-size: 0.72rem;
+      color: var(--text-main);
+    }
+
+    .timer-badge.active {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    /* Quick Actions */
+    .quick-chips {
+      display: flex;
+      gap: 8px;
+      overflow-x: auto;
+      padding: 2px 2px 4px;
+      flex-shrink: 0;
+      scrollbar-width: none;
+    }
+    .quick-chips::-webkit-scrollbar { display: none; }
+
+    .chip {
+      white-space: nowrap;
+      padding: 7px 12px;
+      border-radius: 999px;
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      color: var(--text-main);
+      font-size: 0.78rem;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      flex-shrink: 0;
+    }
+
+    .chip:hover, .chip:active {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+
+    /* Chat Log */
+    .chat-log {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      scroll-behavior: smooth;
+    }
+
+    .chat-log::-webkit-scrollbar {
+      width: 5px;
+    }
+    .chat-log::-webkit-scrollbar-thumb {
+      background: var(--border);
+      border-radius: 999px;
+    }
+
+    .msg {
+      max-width: 88%;
+      padding: 10px 13px;
+      border-radius: 14px;
+      font-size: 0.92rem;
+      line-height: 1.45;
+      animation: fadeUp 0.22s ease;
+      word-wrap: break-word;
+    }
+
+    .msg.jarvis {
+      align-self: flex-start;
+      background: rgba(0, 229, 255, 0.08);
+      border: 1px solid var(--border);
+      border-bottom-left-radius: 4px;
+    }
+
+    body[data-theme="combat"] .msg.jarvis { background: rgba(255, 59, 92, 0.09); }
+    body[data-theme="stealth"] .msg.jarvis { background: rgba(0, 255, 157, 0.08); }
+    body[data-theme="amber"] .msg.jarvis { background: rgba(255, 176, 32, 0.08); }
+
+    .msg.user {
+      align-self: flex-end;
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-bottom-right-radius: 4px;
+    }
+
+    .msg-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-family: var(--font-mono);
+      font-size: 0.66rem;
+      color: var(--text-dim);
+      margin-bottom: 4px;
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+    }
+
+    .msg.jarvis .msg-sender {
+      color: var(--accent);
+      font-weight: 700;
+    }
+
+    /* Input Bar */
+    .input-bar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 6px 8px;
+      flex-shrink: 0;
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+    }
+
+    .input-bar:focus-within {
+      border-color: var(--accent);
+      box-shadow: 0 0 14px var(--accent-soft);
+    }
+
+    #commandInput {
+      flex: 1;
+      min-width: 0;
+      background: transparent;
+      border: none;
+      outline: none;
+      color: var(--text-main);
+      font-size: 0.96rem;
+      font-family: var(--font-ui);
+      padding: 8px 6px;
+    }
+
+    #commandInput::placeholder {
+      color: var(--text-dim);
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      color: #03101a;
+      border: none;
+      border-radius: 10px;
+      height: 38px;
+      padding: 0 14px;
+      font-weight: 700;
+      font-size: 0.85rem;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: opacity 0.2s ease, transform 0.15s ease;
+    }
+
+    .btn-primary:active { transform: scale(0.95); }
+
+    .mic-btn {
+      width: 38px;
+      height: 38px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--accent-soft);
+      color: var(--accent);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      transition: all 0.2s ease;
+    }
+
+    .mic-btn.active {
+      background: var(--danger);
+      border-color: var(--danger);
+      color: #fff;
+      box-shadow: 0 0 14px rgba(255, 59, 92, 0.6);
+    }
+
+    /* Modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(2, 6, 12, 0.78);
+      backdrop-filter: blur(6px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 50;
+    }
+
+    .modal-backdrop.open { display: flex; }
+
+    .modal {
+      width: 100%;
+      max-width: 440px;
+      max-height: 88dvh;
+      overflow-y: auto;
+      background: #071221;
+      border: 1px solid var(--accent);
+      border-radius: 16px;
+      padding: 18px;
+      box-shadow: 0 0 32px rgba(0, 0, 0, 0.65);
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .modal-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 10px;
+    }
+
+    .modal-title {
+      font-family: var(--font-mono);
+      color: var(--accent);
+      font-size: 0.98rem;
+      letter-spacing: 1px;
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      font-size: 0.84rem;
+    }
+
+    .field label {
+      color: var(--text-dim);
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      text-transform: uppercase;
+    }
+
+    .field select, .field input[type="range"] {
+      width: 100%;
+      background: #0b1b30;
+      color: var(--text-main);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px;
+      font-size: 0.88rem;
+    }
+
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 6px 0;
+    }
+
+    .theme-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+    }
+
+    .theme-opt {
+      padding: 8px 4px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.03);
+      color: var(--text-main);
+      font-size: 0.76rem;
+      cursor: pointer;
+      text-align: center;
+    }
+
+    .theme-opt.selected {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-weight: 700;
+    }
+
+    .btn-danger-outline {
+      background: transparent;
+      border: 1px solid rgba(255, 59, 92, 0.5);
+      color: var(--danger);
+      padding: 9px 12px;
+      border-radius: 10px;
+      cursor: pointer;
+      font-size: 0.84rem;
+    }
+
+    /* Animations */
+    @keyframes spinCW { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+    @keyframes spinCCW { from { transform: rotate(360deg); } to { transform: rotate(0deg); } }
+    @keyframes pulseDot {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.45; transform: scale(0.8); }
+    }
+    @keyframes corePulse {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.06); }
+    }
+    @keyframes speakPulse {
+      from { transform: scale(0.98); }
+      to { transform: scale(1.07); }
+    }
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+  </style>
+</head>
+<body data-theme="standard">
+  <div class="app">
+    <!-- Top HUD Bar -->
+    <header class="hud-header">
+      <div class="brand">
+        <div class="brand-dot"></div>
+        <div>
+          <div class="brand-title">J.A.R.V.I.S.</div>
+          <div class="brand-sub" id="clockDisplay">MK-VII NEURAL HUD</div>
+        </div>
+      </div>
+
+      <div class="header-actions">
+        <div class="telemetry-pill" id="telemetryPill">
+          <span id="batteryStat">PWR: --%</span>
+          <span>•</span>
+          <span id="netStat">ONLINE</span>
+        </div>
+        <button class="icon-btn" id="muteBtn" title="Toggle Voice & Audio" aria-label="Toggle Mute">🔊</button>
+        <button class="icon-btn" id="helpBtn" title="Commands List" aria-label="Help">?</button>
+        <button class="icon-btn" id="settingsBtn" title="HUD Settings" aria-label="Settings">⚙</button>
+      </div>
+    </header>
+
+    <!-- Arc Reactor & Audio Visualizer -->
+    <section class="core-section">
+      <div class="reactor-wrap" id="reactorTap" role="button" tabindex="0" aria-label="Activate Voice Assistant">
+        <div class="ring ring-outer"></div>
+        <div class="ring ring-mid"></div>
+        <div class="ring ring-inner"></div>
+        <div class="core-button">
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path>
+            <path d="M19 10v2a7 7 0 0 1-14 0v-2"></path>
+            <line x1="12" y1="19" x2="12" y2="23"></line>
+            <line x1="8" y1="23" x2="16" y2="23"></line>
+          </svg>
+        </div>
+      </div>
+
+      <canvas id="visualizerCanvas" width="340" height="36"></canvas>
+
+      <div class="status-row">
+        <span id="statusText">STANDBY — TAP CORE TO SPEAK</span>
+        <span class="timer-badge" id="timerBadge">⏱ <span id="timerRemaining">00:00</span></span>
+      </div>
+    </section>
+
+    <!-- Mobile-friendly Quick Command Chips -->
+    <div class="quick-chips" aria-label="Quick Commands">
+      <button class="chip" data-cmd="Status report">Status Report</button>
+      <button class="chip" data-cmd="What time is it">Time &amp; Date</button>
+      <button class="chip" data-cmd="Set a timer for 10 seconds">10s Timer</button>
+      <button class="chip" data-cmd="Calculate 128 * 4.5">Math Calc</button>
+      <button class="chip" data-cmd="My notes">Notes</button>
+      <button class="chip" data-cmd="Tell me a joke">Joke</button>
+      <button class="chip" data-cmd="Combat mode">Red Alert</button>
+      <button class="chip" data-cmd="Standard mode">Standard HUD</button>
+    </div>
+
+    <!-- Conversation Log -->
+    <main class="chat-log" id="chatLog" aria-live="polite"></main>
+
+    <!-- Text + Voice Input Bar -->
+    <form class="input-bar" id="commandForm">
+      <button type="button" class="mic-btn" id="micBtn" title="Tap to Speak" aria-label="Voice Input">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path>
+          <path d="M19 10v2a7 7 0 0 1-14 0v-2"></path>
+        </svg>
+      </button>
+      <input
+        type="text"
+        id="commandInput"
+        placeholder="Ask JARVIS or tap the core..."
+        autocomplete="off"
+        enterkeyhint="send"
+      />
+      <button type="submit" class="btn-primary" aria-label="Send Command">SEND</button>
+    </form>
+  </div>
+
+  <!-- Settings Modal -->
+  <div class="modal-backdrop" id="settingsModal" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+    <div class="modal">
+      <div class="modal-header">
+        <div class="modal-title" id="settingsTitle">HUD &amp; VOICE CONFIGURATION</div>
+        <button class="icon-btn" id="closeSettings" aria-label="Close Settings">✕</button>
+      </div>
+
+      <div class="field">
+        <label>HUD Color Protocol</label>
+        <div class="theme-grid">
+          <button type="button" class="theme-opt" data-set-theme="standard">Cyan</button>
+          <button type="button" class="theme-opt" data-set-theme="combat">Combat</button>
+          <button type="button" class="theme-opt" data-set-theme="stealth">Stealth</button>
+          <button type="button" class="theme-opt" data-set-theme="amber">Amber</button>
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="voiceSelect">Synthesizer Voice</label>
+        <select id="voiceSelect"></select>
+      </div>
+
+      <div class="field">
+        <label for="rateRange">Speech Rate: <span id="rateVal">1.0</span>x</label>
+        <input type="range" id="rateRange" min="0.7" max="1.4" step="0.05" value="1.0" />
+      </div>
+
+      <div class="field">
+        <label for="pitchRange">Speech Pitch: <span id="pitchVal">0.95</span></label>
+        <input type="range" id="pitchRange" min="0.6" max="1.4" step="0.05" value="0.95" />
+      </div>
+
+      <div class="toggle-row">
+        <span>Auto-listen after JARVIS speaks</span>
+        <input type="checkbox" id="continuousToggle" />
+      </div>
+
+      <div class="toggle-row">
+        <span>UI Sound Effects</span>
+        <input type="checkbox" id="sfxToggle" checked />
+      </div>
+
+      <button type="button" class="btn-danger-outline" id="clearHistoryBtn">Clear Conversation &amp; Notes</button>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      // ---------- DOM Elements ----------
+      const body = document.body;
+      const reactorTap = document.getElementById('reactorTap');
+      const micBtn = document.getElementById('micBtn');
+      const statusText = document.getElementById('statusText');
+      const chatLog = document.getElementById('chatLog');
+      const commandForm = document.getElementById('commandForm');
+      const commandInput = document.getElementById('commandInput');
+      const muteBtn = document.getElementById('muteBtn');
+      const helpBtn = document.getElementById('helpBtn');
+      const settingsBtn = document.getElementById('settingsBtn');
+      const settingsModal = document.getElementById('settingsModal');
+      const closeSettings = document.getElementById('closeSettings');
+      const voiceSelect = document.getElementById('voiceSelect');
+      const rateRange = document.getElementById('rateRange');
+      const pitchRange = document.getElementById('pitchRange');
+      const rateVal = document.getElementById('rateVal');
+      const pitchVal = document.getElementById('pitchVal');
+      const continuousToggle = document.getElementById('continuousToggle');
+      const sfxToggle = document.getElementById('sfxToggle');
+      const clearHistoryBtn = document.getElementById('clearHistoryBtn');
+      const clockDisplay = document.getElementById('clockDisplay');
+      const batteryStat = document.getElementById('batteryStat');
+      const netStat = document.getElementById('netStat');
+      const timerBadge = document.getElementById('timerBadge');
+      const timerRemaining = document.getElementById('timerRemaining');
+      const canvas = document.getElementById('visualizerCanvas');
+      const ctx = canvas.getContext('2d');
+
+      // ---------- Persistent State ----------
+      const STORAGE_KEYS = {
+        SETTINGS: 'jarvis_settings_v1',
+        NOTES: 'jarvis_notes_v1',
+        CHAT: 'jarvis_chat_v1'
+      };
+
+      const defaultSettings = {
+        theme: 'standard',
+        muted: false,
+        rate: 1.0,
+        pitch: 0.95,
+        voiceName: '',
+        continuous: false,
+        sfx: true
+      };
+
+      let settings = { ...defaultSettings, ...safeParseJSON(localStorage.getItem(STORAGE_KEYS.SETTINGS), {}) };
+      let notes = safeParseJSON(localStorage.getItem(STORAGE_KEYS.NOTES), []);
+      let chatHistory = safeParseJSON(localStorage.getItem(STORAGE_KEYS.CHAT), []);
+
+      let isListening = false;
+      let isSpeaking = false;
+      let activeTimer = null;
+      let timerSecondsLeft = 0;
+
+      // ---------- Audio Context (SFX & Visualizer) ----------
+      let audioCtx = null;
+      function ensureAudioCtx() {
+        if (!audioCtx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (AC) audioCtx = new AC();
+        }
+        if (audioCtx && audioCtx.state === 'suspended') {
+          audioCtx.resume().catch(() => {});
+        }
+      }
+
+      function playTone(freq = 680, duration = 0.08, type = 'sine', vol = 0.06) {
+        if (settings.muted || !settings.sfx) return;
+        try {
+          ensureAudioCtx();
+          if (!audioCtx) return;
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.type = type;
+          osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+          gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + duration);
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+          osc.start();
+          osc.stop(audioCtx.currentTime + duration);
+        } catch (_) {}
+      }
+
+      function playChime() {
+        playTone(880, 0.12, 'triangle', 0.09);
+        setTimeout(() => playTone(1174, 0.2, 'triangle', 0.09), 130);
+        setTimeout(() => playTone(1567, 0.28, 'sine', 0.08), 280);
+      }
+
+      // ---------- Visualizer Animation ----------
+      let wavePhase = 0;
+      function drawVisualizer() {
+        const w = canvas.width;
+        const h = canvas.height;
+        ctx.clearRect(0, 0, w, h);
+
+        const accent = getComputedStyle(body).getPropertyValue('--accent').trim() || '#00e5ff';
+        const bars = 28;
+        const gap = w / bars;
+        wavePhase += isListening ? 0.24 : isSpeaking ? 0.32 : 0.05;
+
+        for (let i = 0; i < bars; i++) {
+          const centerFactor = 1 - Math.abs((i - bars / 2) / (bars / 2));
+          let amp = 3;
+          if (isListening) {
+            amp = 6 + Math.abs(Math.sin(wavePhase + i * 0.45)) * 22 * (0.4 + centerFactor * 0.8);
+          } else if (isSpeaking) {
+            amp = 5 + Math.abs(Math.sin(wavePhase * 1.3 + i * 0.65) * Math.cos(wavePhase * 0.7 + i)) * 24 * (0.5 + centerFactor * 0.7);
+          } else {
+            amp = 3 + Math.sin(wavePhase + i * 0.35) * 2.5 * centerFactor;
+          }
+
+          const barH = Math.max(3, amp);
+          const x = i * gap + gap * 0.25;
+          const y = (h - barH) / 2;
+
+          ctx.fillStyle = accent;
+          ctx.globalAlpha = isListening || isSpeaking ? 0.9 : 0.38;
+          ctx.beginPath();
+          ctx.roundRect ? ctx.roundRect(x, y, gap * 0.5, barH, 3) : ctx.rect(x, y, gap * 0.5, barH);
+          ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+        requestAnimationFrame(drawVisualizer);
+      }
+      requestAnimationFrame(drawVisualizer);
+
+      // ---------- Speech Synthesis ----------
+      const synth = window.speechSynthesis || null;
+      let voices = [];
+
+      function populateVoices() {
+        if (!synth) return;
+        voices = synth.getVoices();
+        voiceSelect.innerHTML = '';
+        if (!voices.length) {
+          const opt = document.createElement('option');
+          opt.textContent = 'Default System Voice';
+          voiceSelect.appendChild(opt);
+          return;
+        }
+
+        // Prefer British / English voices for JARVIS feel
+        const preferred = voices.find(v => /daniel|george|arthur|oliver|ryan|en-gb/i.test(v.name + ' ' + v.lang))
+          || voices.find(v => /en/i.test(v.lang))
+          || voices[0];
+
+        voices.forEach(v => {
+          const opt = document.createElement('option');
+          opt.value = v.name;
+          opt.textContent = `${v.name} (${v.lang})`;
+          if (settings.voiceName ? v.name === settings.voiceName : v.name === preferred.name) {
+            opt.selected = true;
+            if (!settings.voiceName) settings.voiceName = v.name;
+          }
+          voiceSelect.appendChild(opt);
+        });
+      }
+
+      if (synth) {
+        populateVoices();
+        if (typeof synth.onvoiceschanged !== 'undefined') {
+          synth.onvoiceschanged = populateVoices;
+        }
+      }
+
+      function speak(text, onDone) {
+        if (settings.muted || !synth) {
+          if (onDone) onDone();
+          return;
+        }
+        try {
+          synth.cancel();
+          const utter = new SpeechSynthesisUtterance(text);
+          const selectedVoice = voices.find(v => v.name === settings.voiceName);
+          if (selectedVoice) utter.voice = selectedVoice;
+          utter.rate = settings.rate;
+          utter.pitch = settings.pitch;
+
+          utter.onstart = () => {
+            isSpeaking = true;
+            reactorTap.classList.add('speaking');
+            updateStatus('SPEAKING...');
+          };
+
+          utter.onend = () => {
+            isSpeaking = false;
+            reactorTap.classList.remove('speaking');
+            updateStatus(isListening ? 'LISTENING...' : 'STANDBY — TAP CORE TO SPEAK');
+            if (onDone) onDone();
+            if (settings.continuous && !isListening) {
+              setTimeout(() => startListening(), 350);
+            }
+          };
+
+          utter.onerror = () => {
+            isSpeaking = false;
+            reactorTap.classList.remove('speaking');
+            updateStatus('STANDBY — TAP CORE TO SPEAK');
+            if (onDone) onDone();
+          };
+
+          synth.speak(utter);
+        } catch (_) {
+          isSpeaking = false;
+          if (onDone) onDone();
+        }
+      }
+
+      // ---------- Speech Recognition ----------
+      const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition || null;
+      let recognition = null;
+
+      if (SpeechRecognition) {
+        recognition = new SpeechRecognition();
+        recognition.lang = 'en-US';
+        recognition.interimResults = true;
+        recognition.maxAlternatives = 1;
+        recognition.continuous = false;
+
+        recognition.onstart = () => {
+          isListening = true;
+          reactorTap.classList.add('listening');
+          micBtn.classList.add('active');
+          updateStatus('LISTENING...');
+          playTone(760, 0.08, 'sine', 0.06);
+        };
+
+        recognition.onresult = (event) => {
+          let transcript = '';
+          let isFinal = false;
+          for (let i = event.resultIndex; i < event.results.length; i++) {
+            transcript += event.results[i][0].transcript;
+            if (event.results[i].isFinal) isFinal = true;
+          }
+          commandInput.value = transcript;
+          if (isFinal && transcript.trim()) {
+            const finalCmd = transcript.trim();
+            commandInput.value = '';
+            stopListening();
+            handleCommand(finalCmd);
+          }
+        };
+
+        recognition.onerror = (event) => {
+          stopListening();
+          if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
+            respond("Microphone access was denied. Please grant permission or use the text input bar below.", true);
+          } else if (event.error !== 'no-speech' && event.error !== 'aborted') {
+            updateStatus(`VOICE ERROR: ${event.error.toUpperCase()}`);
+          }
+        };
+
+        recognition.onend = () => {
+          stopListening();
+        };
+      }
+
+      function startListening() {
+        ensureAudioCtx();
+        if (synth && synth.speaking) synth.cancel();
+
+        if (!recognition) {
+          respond("Speech recognition is not supported by this browser. You can type commands directly into the input bar.", true);
+          commandInput.focus();
+          return;
+        }
+        if (isListening) {
+          stopListening();
+          return;
+        }
+        try {
+          recognition.start();
+        } catch (_) {
+          stopListening();
+        }
+      }
+
+      function stopListening() {
+        isListening = false;
+        reactorTap.classList.remove('listening');
+        micBtn.classList.remove('active');
+        if (!isSpeaking) updateStatus('STANDBY — TAP CORE TO SPEAK');
+        try { recognition && recognition.stop(); } catch (_) {}
+      }
+
+      // ---------- Safe Math Evaluator ----------
+      function evaluateMath(expr) {
+        const cleaned = expr
+          .replace(/×|x/gi, '*')
+          .replace(/÷/g, '/')
+          .replace(/plus/gi, '+')
+          .replace(/minus/gi, '-')
+          .replace(/times|multiplied by/gi, '*')
+          .replace(/divided by/gi, '/')
+          .replace(/percent of/gi, '/100*')
+          .replace(/%/g, '/100')
+          .replace(/[^0-9+\-*/().\s]/g, '')
+          .trim();
+
+        if (!cleaned || !/[0-9]/.test(cleaned)) return null;
+        try {
+          const fn = new Function(`"use strict"; return (${cleaned});`);
+          const result = fn();
+          if (typeof result === 'number' && Number.isFinite(result)) {
+            return Number(result.toFixed(6));
+          }
+        } catch (_) {}
+        return null;
+      }
+
+      // ---------- Timer Logic ----------
+      function startTimer(seconds, label = '') {
+        if (activeTimer) clearInterval(activeTimer);
+        timerSecondsLeft = seconds;
+        timerBadge.classList.add('active');
+        renderTimer();
+
+        activeTimer = setInterval(() => {
+          timerSecondsLeft--;
+          renderTimer();
+          if (timerSecondsLeft <= 0) {
+            clearInterval(activeTimer);
+            activeTimer = null;
+            timerBadge.classList.remove('active');
+            playChime();
+            respond(`Timer complete${label ? ` for ${label}` : ''}, sir.`);
+          }
+        }, 1000);
+      }
+
+      function renderTimer() {
+        const m = String(Math.floor(timerSecondsLeft / 60)).padStart(2, '0');
+        const s = String(timerSecondsLeft % 60).padStart(2, '0');
+        timerRemaining.textContent = `${m}:${s}`;
+      }
+
+      // ---------- Command Engine ----------
+      async function handleCommand(rawText) {
+        const text = rawText.trim();
+        if (!text) return;
+
+        addMessage('user', text);
+        playTone(540, 0.06, 'sine', 0.04);
+        updateStatus('PROCESSING...');
+
+        // Strip optional wake word
+        const cmd = text.replace(/^(hey\s+|ok\s+|okay\s+)?jarvis[\s,:-]*/i, '').trim() || text;
+        const lower = cmd.toLowerCase();
+
+        // 1. Greetings & Identity
+        if (/^(hi|hello|hey|good morning|good afternoon|good evening)\b/.test(lower)) {
+          const hour = new Date().getHours();
+          const tod = hour < 12 ? 'morning' : hour < 18 ? 'afternoon' : 'evening';
+          return respond(`Good ${tod}. All systems are nominal. How may I assist you?`);
+        }
+
+        if (/who are you|what are you|introduce yourself/.test(lower)) {
+          return respond("I am JARVIS — Just A Rather Very Intelligent System. I manage diagnostics, timers, calculations, notes, web queries, and voice interaction directly from your browser.");
+        }
+
+        if (/thank(s| you)/.test(lower)) {
+          return respond("Always at your service.");
+        }
+
+        // 2. Time & Date
+        if (/\b(time|clock)\b/.test(lower) && !/timer/.test(lower)) {
+          const now = new Date();
+          return respond(`The current time is ${now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}.`);
+        }
+
+        if (/\b(date|day|today)\b/.test(lower)) {
+          const now = new Date();
+          return respond(`Today is ${now.toLocaleDateString([], { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}.`);
+        }
+
+        // 3. System Status / Diagnostics
+        if (/status report|diagnostics|system status|battery/.test(lower)) {
+          let batMsg = 'Power telemetry unavailable on this browser';
+          if (navigator.getBattery) {
+            try {
+              const b = await navigator.getBattery();
+              batMsg = `Power reserve at ${Math.round(b.level * 100)}% (${b.charging ? 'charging' : 'discharging'})`;
+            } catch (_) {}
+          }
+          const net = navigator.onLine ? 'Network uplink online' : 'Operating in offline mode';
+          const voiceReady = SpeechRecognition ? 'Voice recognition armed' : 'Text-only input active';
+          return respond(`Diagnostics complete. ${batMsg}. ${net}. ${voiceReady}. Stored notes: ${notes.length}.`);
+        }
+
+        // 4. HUD Modes / Themes
+        if (/combat mode|red alert/.test(lower)) {
+          applyTheme('combat');
+          playTone(320, 0.16, 'sawtooth', 0.06);
+          return respond("Combat protocol engaged. Switching HUD to tactical crimson.");
+        }
+        if (/stealth mode|green mode/.test(lower)) {
+          applyTheme('stealth');
+          return respond("Stealth protocol active. Minimal emerald signature enabled.");
+        }
+        if (/amber mode|gold mode/.test(lower)) {
+          applyTheme('amber');
+          return respond("Amber diagnostic interface activated.");
+        }
+        if (/standard mode|blue mode|normal mode|cyan mode/.test(lower)) {
+          applyTheme('standard');
+          return respond("Standard Mark VII cyan HUD restored.");
+        }
+
+        // 5. Timers
+        const timerMatch = lower.match(/(?:set\s+(?:a\s+)?)?timer\s+(?:for\s+)?(\d+)\s*(second|seconds|sec|minute|minutes|min|hour|hours|hr)/);
+        if (timerMatch) {
+          const amount = parseInt(timerMatch[1], 10);
+          const unit = timerMatch[2];
+          let secs = amount;
+          if (/min/.test(unit)) secs = amount * 60;
+          else if (/hour|hr/.test(unit)) secs = amount * 3600;
+          if (secs > 0 && secs <= 86400) {
+            startTimer(secs, `${amount} ${unit}`);
+            return respond(`Timer set for ${amount} ${unit}. Counting down now.`);
+          }
+        }
+        if (/cancel timer|stop timer/.test(lower)) {
+          if (activeTimer) {
+            clearInterval(activeTimer);
+            activeTimer = null;
+            timerBadge.classList.remove('active');
+            return respond("Active timer cancelled.");
+          }
+          return respond("There is no active timer running.");
+        }
+
+        // 6. Notes / Memory
+        const rememberMatch = cmd.match(/^(?:remember(?:\s+that)?|add\s+note|note)\s+(.+)/i);
+        if (rememberMatch) {
+          const noteText = rememberMatch[1].trim();
+          notes.push({ text: noteText, created: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) });
+          localStorage.setItem(STORAGE_KEYS.NOTES, JSON.stringify(notes));
+          return respond(`Noted: "${noteText}". Saved to local memory.`);
+        }
+
+        if (/what are my notes|my notes|read notes|show notes|list notes/.test(lower)) {
+          if (!notes.length) return respond("Your memory log is currently empty. Say 'remember' followed by a note to store one.");
+          const summary = notes.map((n, i) => `${i + 1}. ${n.text}`).join(' | ');
+          return respond(`You have ${notes.length} saved note${notes.length > 1 ? 's' : ''}: ${summary}`);
+        }
+
+        if (/clear notes|delete notes|forget notes/.test(lower)) {
+          notes = [];
+          localStorage.setItem(STORAGE_KEYS.NOTES, JSON.stringify(notes));
+          return respond("All saved notes have been purged from local memory.");
+        }
+
+        // 7. Calculator
+        if (/calculate|what is|what's|compute|solve|\d\s*[+\-*/×÷%]\s*\d/.test(lower)) {
+          const mathResult = evaluateMath(cmd.replace(/^(calculate|what is|what's|compute|solve)\s+/i, ''));
+          if (mathResult !== null) {
+            return respond(`The result is ${mathResult}.`);
+          }
+        }
+
+        // 8. Random / Coin / Dice / Joke
+        if (/flip a coin|coin toss/.test(lower)) {
+          return respond(`Coin toss result: ${Math.random() < 0.5 ? 'Heads' : 'Tails'}.`);
+        }
+
+        if (/roll a die|roll dice|roll a dice/.test(lower)) {
+          return respond(`You rolled a ${Math.floor(Math.random() * 6) + 1}.`);
+        }
+
+        if (/joke|make me laugh/.test(lower)) {
+          const jokes = [
+            "I tried to upgrade Tony's coffee maker with an AI core. Now it refuses to brew until I pass a CAPTCHA.",
+            "Why do programmers prefer dark mode? Because light attracts bugs.",
+            "My diagnostics show 0% chance of rain inside your browser, though there is a high probability of cached cookies.",
+            "I asked the Stark server rack for a joke, but its response was a little bit... byte-sized."
+          ];
+          return respond(jokes[Math.floor(Math.random() * jokes.length)]);
+        }
+
+        // 9. Open Websites / Web Search
+        const searchMatch = cmd.match(/^(?:search(?:\s+for)?|google|look up)\s+(.+)/i);
+        if (searchMatch) {
+          const q = encodeURIComponent(searchMatch[1].trim());
+          window.open(`https://www.google.com/search?q=${q}`, '_blank', 'noopener');
+          return respond(`Opening a web search for "${searchMatch[1].trim()}".`);
+        }
+
+        const openMatch = lower.match(/^open\s+(youtube|google|github|wikipedia|maps|weather)/);
+        if (openMatch) {
+          const urls = {
+            youtube: 'https://www.youtube.com',
+            google: 'https://www.google.com',
+            github: 'https://github.com',
+            wikipedia: 'https://www.wikipedia.org',
+            maps: 'https://maps.google.com',
+            weather: 'https://www.google.com/search?q=weather'
+          };
+          window.open(urls[openMatch[1]], '_blank', 'noopener');
+          return respond(`Launching ${openMatch[1]} in a new tab.`);
+        }
+
+        // 10. Mute / Clear / Help
+        if (/mute|be quiet|silence/.test(lower)) {
+          settings.muted = true;
+          saveSettings();
+          syncMuteUI();
+          return addMessage('jarvis', "Audio output muted.");
+        }
+
+        if (/unmute|speak up/.test(lower)) {
+          settings.muted = false;
+          saveSettings();
+          syncMuteUI();
+          return respond("Audio systems restored.");
+        }
+
+        if (/clear chat|clear screen|reset log/.test(lower)) {
+          chatHistory = [];
+          localStorage.setItem(STORAGE_KEYS.CHAT, '[]');
+          chatLog.innerHTML = '';
+          return respond("Display log cleared.");
+        }
+
+        if (/help|commands|what can you do/.test(lower)) {
+          return showHelp();
+        }
+
+        // Fallback
+        return respond(`I heard "${cmd}". Try asking for the time, status report, setting a timer, math calculations, saving a note ("remember..."), HUD modes ("combat mode"), or "search for..." anything.`);
+      }
+
+      function showHelp() {
+        return respond(
+          "Available capabilities: • Time & Date • Status Report & Battery • Timers ('Set a timer for 30 seconds') • Math ('Calculate 45 * 12') • Notes ('Remember buy batteries', 'My notes') • HUD Modes ('Combat mode', 'Stealth mode', 'Standard mode') • Web Search ('Search for AI news') • Coin toss, dice roll, and jokes."
+        );
+      }
+
+      function respond(text, skipHistory = false) {
+        addMessage('jarvis', text, skipHistory);
+        speak(text);
+      }
+
+      // ---------- Chat Rendering ----------
+      function addMessage(sender, text, skipSave = false) {
+        const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        const item = { sender, text, time };
+
+        renderMessageElement(item);
+        chatLog.scrollTop = chatLog.scrollHeight;
+
+        if (!skipSave) {
+          chatHistory.push(item);
+          if (chatHistory.length > 60) chatHistory = chatHistory.slice(-60);
+          localStorage.setItem(STORAGE_KEYS.CHAT, JSON.stringify(chatHistory));
+        }
+      }
+
+      function renderMessageElement({ sender, text, time }) {
+        const div = document.createElement('div');
+        div.className = `msg ${sender}`;
+
+        const meta = document.createElement('div');
+        meta.className = 'msg-meta';
+
+        const senderSpan = document.createElement('span');
+        senderSpan.className = 'msg-sender';
+        senderSpan.textContent = sender === 'jarvis' ? 'J.A.R.V.I.S.' : 'COMMANDER';
+
+        const timeSpan = document.createElement('span');
+        timeSpan.textContent = time;
+
+        meta.appendChild(senderSpan);
+        meta.appendChild(timeSpan);
+
+        const bodyEl = document.createElement('div');
+        bodyEl.textContent = text;
+
+        div.appendChild(meta);
+        div.appendChild(bodyEl);
+        chatLog.appendChild(div);
+      }
+
+      // ---------- Settings & Telemetry ----------
+      function applyTheme(theme) {
+        settings.theme = theme;
+        body.setAttribute('data-theme', theme);
+        document.querySelectorAll('.theme-opt').forEach(btn => {
+          btn.classList.toggle('selected', btn.dataset.setTheme === theme);
+        });
+        saveSettings();
+      }
+
+      function saveSettings() {
+        localStorage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify(settings));
+      }
+
+      function syncMuteUI() {
+        muteBtn.textContent = settings.muted ? '🔇' : '🔊';
+        muteBtn.classList.toggle('muted', settings.muted);
+        if (settings.muted && synth) synth.cancel();
+      }
+
+      function updateStatus(text) {
+        statusText.textContent = text;
+      }
+
+      function updateTelemetry() {
+        const now = new Date();
+        clockDisplay.textContent = `${now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} • MK-VII HUD`;
+        netStat.textContent = navigator.onLine ? 'ONLINE' : 'OFFLINE';
+
+        if (navigator.getBattery) {
+          navigator.getBattery().then(b => {
+            batteryStat.textContent = `PWR: ${Math.round(b.level * 100)}%${b.charging ? '⚡' : ''}`;
+          }).catch(() => {});
+        }
+      }
+
+      function safeParseJSON(str, fallback) {
+        try { return str ? JSON.parse(str) : fallback; } catch (_) { return fallback; }
+      }
+
+      // ---------- Event Listeners ----------
+      reactorTap.addEventListener('click', startListening);
+      reactorTap.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          startListening();
+        }
+      });
+
+      micBtn.addEventListener('click', startListening);
+
+      commandForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        ensureAudioCtx();
+        const val = commandInput.value.trim();
+        if (!val) return;
+        commandInput.value = '';
+        handleCommand(val);
+      });
+
+      document.querySelectorAll('.chip').forEach(chip => {
+        chip.addEventListener('click', () => {
+          ensureAudioCtx();
+          handleCommand(chip.dataset.cmd);
+        });
+      });
+
+      muteBtn.addEventListener('click', () => {
+        settings.muted = !settings.muted;
+        saveSettings();
+        syncMuteUI();
+      });
+
+      helpBtn.addEventListener('click', () => {
+        ensureAudioCtx();
+        showHelp();
+      });
+
+      settingsBtn.addEventListener('click', () => settingsModal.classList.add('open'));
+      closeSettings.addEventListener('click', () => settingsModal.classList.remove('open'));
+      settingsModal.addEventListener('click', (e) => {
+        if (e.target === settingsModal) settingsModal.classList.remove('open');
+      });
+
+      document.querySelectorAll('.theme-opt').forEach(btn => {
+        btn.addEventListener('click', () => applyTheme(btn.dataset.setTheme));
+      });
+
+      voiceSelect.addEventListener('change', () => {
+        settings.voiceName = voiceSelect.value;
+        saveSettings();
+      });
+
+      rateRange.addEventListener('input', () => {
+        settings.rate = parseFloat(rateRange.value);
+        rateVal.textContent = settings.rate.toFixed(2);
+        saveSettings();
+      });
+
+      pitchRange.addEventListener('input', () => {
+        settings.pitch = parseFloat(pitchRange.value);
+        pitchVal.textContent = settings.pitch.toFixed(2);
+        saveSettings();
+      });
+
+      continuousToggle.addEventListener('change', () => {
+        settings.continuous = continuousToggle.checked;
+        saveSettings();
+      });
+
+      sfxToggle.addEventListener('change', () => {
+        settings.sfx = sfxToggle.checked;
+        saveSettings();
+      });
+
+      clearHistoryBtn.addEventListener('click', () => {
+        chatHistory = [];
+        notes = [];
+        localStorage.removeItem(STORAGE_KEYS.CHAT);
+        localStorage.removeItem(STORAGE_KEYS.NOTES);
+        chatLog.innerHTML = '';
+        settingsModal.classList.remove('open');
+        respond("All logs and stored notes have been cleared.", true);
+      });
+
+      window.addEventListener('online', updateTelemetry);
+      window.addEventListener('offline', updateTelemetry);
+
+      // ---------- Initialize App ----------
+      applyTheme(settings.theme);
+      syncMuteUI();
+      rateRange.value = settings.rate;
+      rateVal.textContent = settings.rate.toFixed(2);
+      pitchRange.value = settings.pitch;
+      pitchVal.textContent = settings.pitch.toFixed(2);
+      continuousToggle.checked = settings.continuous;
+      sfxToggle.checked = settings.sfx;
+
+      updateTelemetry();
+      setInterval(updateTelemetry, 15000);
+
+      if (chatHistory.length) {
+        chatHistory.forEach(renderMessageElement);
+        chatLog.scrollTop = chatLog.scrollHeight;
+      } else {
+        addMessage('jarvis', 'JARVIS online. Tap the glowing core to issue a voice command, or type below. Say "Help" for capabilities.');
+      }
+    })();
+  </script>
+</body>
+</html>
